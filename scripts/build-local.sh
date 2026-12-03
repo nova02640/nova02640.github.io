@@ -8,6 +8,12 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# 用 Hermes 工具链里的 Node/pnpm：系统 Node 20 不被 Astro 7 支持（要求 >= 22）
+for d in "$HOME"/tools/node-*-linux-x64/bin "$HOME"/tools/pnpm-*-linux-x64/bin; do
+  [ -d "$d" ] && PATH="$d:$PATH"
+done
+export PATH
+
 LOG=/data/hermes/var/tmp/astro-build-local.log
 mkdir -p "$(dirname "$LOG")"
 
@@ -28,5 +34,10 @@ fi
 
 VERSION=$(grep -oE 'rolldown@[0-9]+\.[0-9]+\.[0-9]+' pnpm-lock.yaml | head -1 | cut -d@ -f2)
 echo "→ 检测到 Illegal instruction（CPU 无 AVX），用 rolldown ${VERSION} 的 WASM 绑定重建…"
-pnpm add -D --no-save --lockfile=false "@rolldown/binding-wasm32-wasi@${VERSION}" >/dev/null 2>&1
+# pnpm 12 已移除 --no-save：先装上、构建，再把 package.json / lockfile 还原，
+# 依赖只留在 node_modules 里（CI 用原生绑定，不能被这个包污染）。
+pnpm add -D "@rolldown/binding-wasm32-wasi@${VERSION}" >/dev/null 2>&1
 NAPI_RS_FORCE_WASI=true pnpm exec astro build 2>&1 | tail -5
+rc=${PIPESTATUS[0]}
+git checkout -- package.json pnpm-lock.yaml 2>/dev/null
+exit "$rc"
