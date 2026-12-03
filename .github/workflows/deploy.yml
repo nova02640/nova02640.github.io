@@ -1,8 +1,8 @@
-name: Deploy Hexo site to Pages
+name: Deploy Astro blog to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, astro]
   workflow_dispatch:
 
 permissions:
@@ -18,25 +18,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build
-        run: npx hexo clean && npx hexo generate
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - uses: actions/upload-pages-artifact@v3
         with:
-          path: ./public
+          path: dist
 
-      - name: Deploy to GitHub Pages
+  deploy:
+    # 只有 main 分支才发布；astro 分支仅做构建验证
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
         uses: actions/deploy-pages@v4
